@@ -1,39 +1,77 @@
-﻿# CampusConnect API
+# CampusConnect
 
-Flask API backed by Supabase. The database schema uses `events`, `users`, and `registrations` tables.
+CampusConnect is a React application backed by the existing Flask API and Supabase `users`, `events`, and `registrations` tables. It has Student and Organizer workspaces, profile switching without sign-in, event management, registration management, and automatic data refresh.
+
+## Database setup
+
+In the Supabase SQL editor, run [`backend/migrations/001_event_registration_workflows.sql`](backend/migrations/001_event_registration_workflows.sql) once. It adds transaction-safe database functions for registration, deregistration, capacity changes, and event deletion. Registration and capacity changes lock their event row so simultaneous requests cannot oversell seats. The migration also restricts direct registration writes so those checks cannot be bypassed.
+
+The migration expects the schema in the provided project documents:
+
+- `users(id, email, role)`
+- `events(id, organizer_id, title, capacity, status)`
+- `registrations(id, user_id, event_id, created_at)` with the existing unique `(user_id, event_id)` constraint
 
 ## Run locally
 
-1. Create a Python virtual environment and install the backend dependencies:
+1. Configure `backend/.env` with `SUPABASE_URL` and `SUPABASE_KEY` (see [`.env.example`](.env.example)). Keep real keys out of Git.
+2. Start the API:
 
    ```powershell
    cd backend
-   python -m venv .venv
-   .\.venv\Scripts\Activate.ps1
-   pip install -r requirements.txt
-   ```
-
-2. Create `backend/.env` with `SUPABASE_URL` and `SUPABASE_KEY`. Use `.env.example` as a template. Keep real credentials out of GitHub.
-3. Start the development server from `backend`:
-
-   ```powershell
+   .\venv\Scripts\Activate.ps1
    python app.py
    ```
 
-The API is available at `http://127.0.0.1:5000`.
+   The API listens at `http://127.0.0.1:5000`.
+3. In a separate terminal, start the React app:
 
-## API routes
+   ```powershell
+   cd frontend
+   npm install
+   Copy-Item .env.example .env
+   npm run dev
+   ```
 
-| Method | Path | Notes |
+   The frontend uses `VITE_API_BASE_URL` to find the Flask server. Its local development default is `http://127.0.0.1:5000`.
+
+## API
+
+| Method | Path | Purpose |
 | --- | --- | --- |
-| GET | `/api/events` | Browse events; optional `?status=` filter |
-| GET | `/api/events/<event_id>` | Fetch one event |
-| POST | `/api/registrations` | JSON body: `{"user_id":"...","event_id":"..."}`; returns 201 or 409 |
-| GET | `/api/me/registrations?user_id=<uuid>` | Fetch a user's registrations (explicit ID because there is no login) |
-| GET | `/api/events/<event_id>/registrations` | Fetch registrations and attendee user details |
+| GET | `/api/users` | Profiles available in the role switcher |
+| GET | `/api/events` | Events with current registration and remaining-seat counts |
+| GET | `/api/events/<event_id>` | One event and its current counts |
+| POST | `/api/events` | Create an event |
+| PATCH | `/api/events/<event_id>` | Edit capacity/title or open/close registration |
+| DELETE | `/api/events/<event_id>` | Delete an event and its registrations |
+| POST | `/api/registrations` | Register a profile for an event |
+| DELETE | `/api/registrations/<registration_id>` | Deregister the current profile |
+| GET | `/api/me/registrations?user_id=<uuid>` | Registrations for a profile |
+| GET | `/api/events/<event_id>/registrations` | Attendees with their available user details |
 
-CORS allows requests from any origin. Authentication and authorization are disabled as requested, so callers can submit user IDs and read attendee information.
+The frontend sends JSON with `Accept` and `Content-Type` headers, handles API/network errors, and polls the API every 12 seconds (also refreshing when the browser tab becomes active). The Flask API has CORS enabled for cross-origin requests, including the JSON preflight used by `PATCH` and `DELETE`.
 
-## Deploy on Render
+## Deploy
 
-The root `render.yaml` configures a Python web service with `backend` as its service root. Push this repository to GitHub, then create a new Render Blueprint from the repository. Supply `SUPABASE_URL` and `SUPABASE_KEY` when Render prompts for the unsynced environment variables. Render installs `backend/requirements.txt` and starts the app with Gunicorn.
+The Flask API can be deployed with the existing [`render.yaml`](render.yaml). Configure `SUPABASE_URL` and `SUPABASE_KEY` in Render. Use the actual public HTTPS URL shown by the Render service dashboard; the service's name in `render.yaml` is not guaranteed to match its URL.
+
+For Vercel, import the repository and configure:
+
+| Setting | Value |
+| --- | --- |
+| Root Directory | `frontend` |
+| Framework Preset | Vite |
+| Build Command | `npm run build` |
+| Output Directory | `dist` |
+| Install Command | `npm install` |
+
+[`frontend/vercel.json`](frontend/vercel.json) also defines the build/output settings and SPA fallback. Add this Vercel environment variable for Production (and Preview/Development if those deployments should connect to the API):
+
+```text
+VITE_API_BASE_URL=https://<your-actual-render-service>.onrender.com
+```
+
+Use the Render service's HTTPS origin only; do not append `/api` (both the origin and an origin ending in `/api` are accepted). [`frontend/.env.production.example`](frontend/.env.production.example) is a template. Vite embeds `VITE_*` values into the public frontend bundle, so never put Supabase keys or other secrets in frontend environment variables. Redeploy after changing the value.
+
+Authentication is intentionally not implemented. Role switching selects rows from the public `users` table; the organizer checks in the API are consistency checks, not an authorization boundary. Do not expose private student information or use this configuration for sensitive production data without authentication and row-level authorization.
