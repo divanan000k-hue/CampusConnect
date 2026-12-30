@@ -66,12 +66,12 @@ For Vercel, import the repository and configure:
 | Output Directory | `dist` |
 | Install Command | `npm install` |
 
-[`frontend/vercel.json`](frontend/vercel.json) also defines the build/output settings and SPA fallback. Add this Vercel environment variable for Production (and Preview/Development if those deployments should connect to the API):
+[`frontend/vercel.json`](frontend/vercel.json) also defines the build/output settings and SPA fallback. The tracked [`frontend/.env.production`](frontend/.env.production) sets the production API origin for Vite builds. If you also configure a Vercel dashboard environment variable, set the same value for Production (and Preview/Development if those deployments should connect to the API):
 
 ```text
-VITE_API_BASE_URL=https://<your-actual-render-service>.onrender.com
+VITE_API_BASE_URL=https://campusconnect-yw42.onrender.com
 ```
 
-Use the Render service's HTTPS origin only; do not append `/api` (both the origin and an origin ending in `/api` are accepted). [`frontend/.env.production.example`](frontend/.env.production.example) is a template. Vite embeds `VITE_*` values into the public frontend bundle, so never put Supabase keys or other secrets in frontend environment variables. Redeploy after changing the value.
+Use the Render service's HTTPS origin only; do not append `/api` (both the origin and an origin ending in `/api` are accepted). [`frontend/.env.production.example`](frontend/.env.production.example) mirrors this value as a reference. Vite embeds `VITE_*` values into the public frontend bundle, so never put Supabase keys or other secrets in frontend environment variables. Redeploy after changing the value.
 
 Authentication is intentionally not implemented. Role switching selects rows from the public `users` table; the organizer checks in the API are consistency checks, not an authorization boundary. Do not expose private student information or use this configuration for sensitive production data without authentication and row-level authorization.

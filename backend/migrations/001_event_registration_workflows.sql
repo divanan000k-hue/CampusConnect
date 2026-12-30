@@ -165,3 +165,5 @@ on public.events for all to anon, authenticated
 using (true) with check (true);
 grant select, insert, update, delete on public.events to anon, authenticated;
 grant select on public.users to anon, authenticated;
+
+notify pgrst, 'reload schema';
